@@ -2,29 +2,23 @@ import mongoose from "mongoose";
 
 const serviceSchema = new mongoose.Schema(
   {
-    name: {
+    title: { type: String, required: true },
+    description: { type: String, required: true },
+    image: { type: String },
+    price: { type: Number },
+    status: {
       type: String,
-      required: [true, "Service name is required"],
-      trim: true,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending"
     },
-    description: {
-      type: String,
-      required: [true, "Description is required"],
-    },
-    logo: {
-      type: String,
-      default: "default-logo.png",
-    },
-    communicationRate: {
-      type: Number, // Ex : 10
-      default: 0,
-    },
-    date: {
-      type: Date,
-      default: Date.now,
-    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true
+    }
   },
   { timestamps: true }
 );
 
-export default mongoose.model("Service", serviceSchema);
+const Service = mongoose.model("Service", serviceSchema);
+export default Service;

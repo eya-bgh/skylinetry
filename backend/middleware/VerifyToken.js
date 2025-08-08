@@ -1,52 +1,57 @@
-import jwt from "jsonwebtoken"
+import jwt from "jsonwebtoken";
+import User from "../models/user.model.js";
 
 export const verifyToken = async (req, res, next) => {
-  // Check for token in cookies first, then in Authorization header
-  let token = req.cookies.accessToken
+  // Extraction du token
+  let token = req.cookies?.accessToken || 
+           req.headers?.authorization?.replace('Bearer ', '') || 
+           null;
 
-  // If no token in cookies, check Authorization header
-  if (!token) {
-    const authHeader = req.headers.authorization
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7) // Remove 'Bearer ' prefix
-    }
-  }
-
-  // If still no token, check x-auth-token header (alternative)
-  if (!token) {
-    token = req.headers["x-auth-token"]
-  }
-
-  if (!token) {
+  // Debug amélioré
+  console.log('Token reçu:', token ? '*****' + token.slice(-5) : 'AUCUN TOKEN');
+  
+  if (!token || token === 'null') {
     return res.status(401).json({
       success: false,
-      message: "Unauthorized - no token provided",
-    })
+      message: "Authentification requise",
+      solution: "Connectez-vous pour obtenir un token valide"
+    });
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET)
-    if (!decoded) {
+    // 5. Vérification et décodage du token
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    
+    // 6. Récupération de l'utilisateur
+    const user = await User.findById(decoded.userId).select('-password');
+    if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Unauthorized - invalid token",
-      })
+        message: "Utilisateur non trouvé"
+      });
     }
 
-    // Simple version without database lookup
-    req.user = {
-      id: decoded.userId,
-      // Add other properties from token if available
-      ...(decoded.email && { email: decoded.email }),
-      ...(decoded.role && { role: decoded.role }),
-    }
+    // 7. Ajout de l'utilisateur à la requête
+    req.user = user;
+    next();
 
-    next()
   } catch (error) {
-    console.log("Error in verifyToken ", error)
-    return res.status(500).json({
+    console.error("Erreur de vérification du token:", error.message);
+
+    let message = "Token invalide";
+    if (error.name === "TokenExpiredError") {
+      message = "Token expiré - Veuillez vous reconnecter";
+    } else if (error.name === "JsonWebTokenError") {
+      message = "Format de token invalide";
+    }
+
+    return res.status(401).json({
       success: false,
-      message: "Server error",
-    })
+      message,
+      error: process.env.NODE_ENV === "development" ? error.message : undefined
+    });
   }
-}
+};
+
+// Alias pour compatibilité
+export const protect = verifyToken;
